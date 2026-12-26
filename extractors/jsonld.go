@@ -35,14 +35,15 @@ func extractJSONLD(htmlContent string) ([]map[string]any, []error) {
 		if len(match) > 1 {
 			jsonLD := strings.TrimSpace(match[1])
 			if jsonLD != "" {
-				if jsonLD[0] == '[' {
+				switch jsonLD[0] {
+				case '[':
 					var jsonData []map[string]any
 					if err := json.Unmarshal([]byte(jsonLD), &jsonData); err != nil {
 						errors = append(errors, err)
 					} else {
 						jsonLDs = append(jsonLDs, jsonData...)
 					}
-				} else if jsonLD[0] == '{' {
+				case '{':
 					var jsonData map[string]any
 					if err := json.Unmarshal([]byte(jsonLD), &jsonData); err != nil {
 						errors = append(errors, err)

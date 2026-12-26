@@ -162,10 +162,7 @@ func extractOpenGraph(htmlContent string) (*OpenGraph, []error) {
 	tokenizer := html.NewTokenizer(strings.NewReader(htmlContent))
 
 	ogHasValue := false
-	for {
-		if tokenizer.Err() == io.EOF {
-			break
-		}
+	for tokenizer.Err() != io.EOF {
 		tokenType := tokenizer.Next()
 		switch tokenType {
 		case html.ErrorToken:

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Minimum Go version raised from 1.25.0 to 1.26.0, which `golang.org/x/net` v0.65.0 requires
+- CI: `go.yml` aligned with `go-sitemap-parser` — actions updated and pinned to commit SHAs, workflow permissions reduced to `contents: read`, Go matrix set to `1.26` and `stable`, `golangci-lint` pinned to v2.14.0 and `govulncheck` to v1.11.0; new steps check the formatting, build the examples and run each benchmark once
+- `.golangci.yml` migrated to the v2 format; the findings of the newer linter fixed without a change in behaviour
+
+### Added
+- CodeQL and OpenSSF Scorecard workflows, and a Dependabot configuration for Go modules and GitHub Actions
+
+### Security
+- `golang.org/x/net` updated from v0.54.0 to v0.65.0; resolves seven vulnerabilities reachable through its HTML parser: GO-2026-5025, GO-2026-5027, GO-2026-5028, GO-2026-5029, GO-2026-5030, GO-2026-6860, GO-2026-6866
+
 ## [0.12.0] - 2026-05-10
 
 ### Added

@@ -135,10 +135,7 @@ func extractXCards(htmlContent string) (*XCards, []error) {
 	tokenizer := html.NewTokenizer(strings.NewReader(htmlContent))
 
 	xcHasValue := false
-	for {
-		if tokenizer.Err() == io.EOF {
-			break
-		}
+	for tokenizer.Err() != io.EOF {
 		tokenType := tokenizer.Next()
 		switch tokenType {
 		case html.ErrorToken:
@@ -297,12 +294,12 @@ func fillMissingFieldsFromOpenGraph(target, source any) []error {
 
 	// Check that both target and source are non-nil pointers to structs
 	tVal := reflect.ValueOf(target)
-	if tVal.Kind() != reflect.Ptr || tVal.IsNil() {
+	if tVal.Kind() != reflect.Pointer || tVal.IsNil() {
 		errors = append(errors, fmt.Errorf("target must be a non-nil pointer to a struct"))
 	}
 
 	sVal := reflect.ValueOf(source)
-	if sVal.Kind() != reflect.Ptr || sVal.IsNil() {
+	if sVal.Kind() != reflect.Pointer || sVal.IsNil() {
 		errors = append(errors, fmt.Errorf("source must be a non-nil pointer to a struct"))
 	}
 
@@ -329,7 +326,7 @@ func fillMissingFieldsFromOpenGraph(target, source any) []error {
 			if tField.String() == "" {
 				tField.Set(sField)
 			}
-		case reflect.Ptr:
+		case reflect.Pointer:
 			if tField.IsNil() && !sField.IsNil() {
 				tField.Set(sField)
 			} else if !tField.IsNil() && !sField.IsNil() {
