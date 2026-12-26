@@ -121,10 +121,9 @@ func parseProfileProperty(profile **Profile, property, content string) {
 }
 
 func handleMusicSongProperty(music *Music, parts []string, content string) {
-	if len(music.Song) == 0 || parts[1] == "song" {
-		if len(parts) < 3 {
-			music.Song = append(music.Song, MusicSong{})
-		}
+	// A song begins with its URL, or with one of its sub-properties when there is none to add it to.
+	if len(music.Song) == 0 || (parts[1] == "song" && len(parts) < 3) {
+		music.Song = append(music.Song, MusicSong{})
 	}
 	lastIdx := len(music.Song) - 1
 
@@ -142,10 +141,9 @@ func handleMusicSongProperty(music *Music, parts []string, content string) {
 }
 
 func handleVideoActorProperty(video *Video, parts []string, content string) {
-	if len(video.Actor) == 0 || parts[1] == "actor" {
-		if len(parts) < 3 {
-			video.Actor = append(video.Actor, VideoActor{})
-		}
+	// An actor begins with its URL, or with one of its sub-properties when there is none to add it to.
+	if len(video.Actor) == 0 || (parts[1] == "actor" && len(parts) < 3) {
+		video.Actor = append(video.Actor, VideoActor{})
 	}
 	lastIdx := len(video.Actor) - 1
 
@@ -178,6 +176,10 @@ func parseTimeSafely(s string) time.Time {
 	}
 	for _, format := range formats {
 		if t, err := time.Parse(format, s); err == nil {
+			// time.Parse accepts an offset of 24 hours, which cannot be encoded as JSON.
+			if _, err := t.MarshalJSON(); err != nil {
+				return time.Time{}
+			}
 			return t
 		}
 	}
