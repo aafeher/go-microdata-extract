@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - CodeQL and OpenSSF Scorecard workflows, and a Dependabot configuration for Go modules and GitHub Actions
+- `SECURITY.md`: how to report a vulnerability, and what to consider when URLs or documents are not trusted
+- README: `Features` and `Requirements` sections, OpenSSF Scorecard badge, and a link to every example from the section about what it shows; a test fails when an example is not linked
+
+### Removed
+- README: Go Report Card badge, as the service has been retired
+
+### Fixed
+- README: code samples used `[]Syntax` where a caller has to write `[]extract.Syntax`
 
 ### Security
 - `golang.org/x/net` updated from v0.54.0 to v0.65.0; resolves seven vulnerabilities reachable through its HTML parser: GO-2026-5025, GO-2026-5027, GO-2026-5028, GO-2026-5029, GO-2026-5030, GO-2026-6860, GO-2026-6866

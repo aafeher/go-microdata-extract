@@ -3,9 +3,23 @@
 [![codecov](https://codecov.io/gh/aafeher/go-microdata-extract/graph/badge.svg?token=BD1QYCZESR)](https://codecov.io/gh/aafeher/go-microdata-extract)
 [![Go](https://github.com/aafeher/go-microdata-extract/actions/workflows/go.yml/badge.svg)](https://github.com/aafeher/go-microdata-extract/actions/workflows/go.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/aafeher/go-microdata-extract.svg)](https://pkg.go.dev/github.com/aafeher/go-microdata-extract)
-[![Go Report Card](https://goreportcard.com/badge/github.com/aafeher/go-microdata-extract)](https://goreportcard.com/report/github.com/aafeher/go-microdata-extract)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aafeher/go-microdata-extract/badge)](https://scorecard.dev/viewer/?uri=github.com/aafeher/go-microdata-extract)
 
 A Go package for extracting structured data from HTML.
+
+> For information on reporting security vulnerabilities, see [SECURITY.md](SECURITY.md).
+
+## Features
+
+- Seven formats: OpenGraph, X Cards, JSON-LD, W3C Microdata, RDFa, Dublin Core and Microformats2
+- Fetches the page itself, or works on HTML content you provide
+- Concurrent extraction, one goroutine per enabled syntax
+- Configurable syntaxes, user agent, fetch timeout and HTTP client
+- Configurable HTTP response size limit
+- Cancellation and deadlines for the fetch through `context.Context`
+- Resolves relative URLs against the URL of the page
+- Typed errors: `*ConfigError`, `*FetchError`, `*ParseError` — inspectable via `errors.As`
+- Results as Go values or as JSON
 
 ## Formats supported
 
@@ -29,6 +43,10 @@ Usage statistics of structured data formats for websites
 | [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dc-html/)          |  0.7% |    ✔    |
 | [Microformats](https://microformats.org/wiki/Main_Page)                                |  0.5% |    ✔    |
 
+## Requirements
+
+Go 1.26 or later.
+
 ## Installation
 
 ```bash
@@ -51,7 +69,7 @@ e := extract.New()
 
 ### Configuration defaults
 
-- syntaxes: `[]Syntax{extract.SyntaxOpenGraph, extract.SyntaxXCards, extract.SyntaxJSONLD, extract.SyntaxMicrodata, extract.SyntaxRDFa, extract.SyntaxDublinCore, extract.SyntaxMicroformats}`
+- syntaxes: `[]extract.Syntax{extract.SyntaxOpenGraph, extract.SyntaxXCards, extract.SyntaxJSONLD, extract.SyntaxMicrodata, extract.SyntaxRDFa, extract.SyntaxDublinCore, extract.SyntaxMicroformats}`
 - userAgent: `"go-microdata-extract (+https://github.com/aafeher/go-microdata-extract/blob/main/README.md)"`
 - fetchTimeout: `3` seconds
 - httpClient: `nil` (a default `http.Client` is created from `fetchTimeout` on each request)
@@ -71,12 +89,14 @@ To set the syntaxes whose results you want to retrieve after processing, use the
 
 ```go
 e := extract.New()
-e = e.SetSyntaxes([]Syntax{extract.SyntaxOpenGraph, extract.SyntaxJSONLD})
+e = e.SetSyntaxes([]extract.Syntax{extract.SyntaxOpenGraph, extract.SyntaxJSONLD})
 ```
 ... or ...
 ```go
-e := extract.New().SetSyntaxes([]Syntax{extract.SyntaxOpenGraph, extract.SyntaxJSONLD})
+e := extract.New().SetSyntaxes([]extract.Syntax{extract.SyntaxOpenGraph, extract.SyntaxJSONLD})
 ```
+
+See [`examples/setsyntaxes`](examples/setsyntaxes/main.go) for a runnable example.
 
 #### User Agent
 
@@ -116,6 +136,8 @@ e := extract.New().SetHTTPClient(&http.Client{
 })
 ```
 
+See [`examples/sethttpclient`](examples/sethttpclient/main.go) for a runnable example.
+
 #### Maximum body size
 
 To set the maximum number of bytes read from an HTTP response body, use `SetMaxBodySize()`.
@@ -129,6 +151,8 @@ e = e.SetMaxBodySize(5 * 1024 * 1024) // 5 MB
 ```go
 e := extract.New().SetMaxBodySize(5 * 1024 * 1024)
 ```
+
+See [`examples/setmaxbodysize`](examples/setmaxbodysize/main.go) for a runnable example.
 
 #### Reading configuration
 
@@ -144,13 +168,15 @@ fmt.Println(e.GetSyntaxes())     // [opengraph xcards json-ld microdata rdfa dub
 fmt.Println(e.GetHTTPClient())   // <nil>
 ```
 
+See [`examples/getconfiguration`](examples/getconfiguration/main.go) for a runnable example.
+
 #### Chaining methods
 
 In both cases, the functions return a pointer to the main object of the package, allowing you to chain these setting methods in a fluent interface style:
 
 ```go
 e := extract.New().
-    SetSyntaxes([]Syntax{extract.SyntaxOpenGraph, extract.SyntaxJSONLD}).
+    SetSyntaxes([]extract.Syntax{extract.SyntaxOpenGraph, extract.SyntaxJSONLD}).
     SetUserAgent("YourUserAgent").
     SetFetchTimeout(10)
 ```
@@ -173,6 +199,8 @@ e, err := e.Extract(context.Background(), "https://github.com/aafeher/go-microda
 ```
 
 In this example, structured data is extracted from `"https://github.com/aafeher/go-microdata-extract"`. The function fetches the content itself, as we passed `nil` as `urlContent`.
+
+See [`examples/simple`](examples/simple/main.go) and [`examples/rawcontent`](examples/rawcontent/main.go) for runnable examples.
 
 ### Error handling
 
@@ -215,6 +243,8 @@ if err == nil {
 }
 ```
 
+See [`examples/errorhandling`](examples/errorhandling/main.go) for a runnable example.
+
 ### Get results as JSON
 
 To retrieve all extracted metadata serialised as an indented JSON byte slice, use `GetExtractedJSON()`.
@@ -226,6 +256,20 @@ if err != nil {
 }
 fmt.Println(string(em.GetExtractedJSON()))
 ```
+
+See [`examples/getextractedjson`](examples/getextractedjson/main.go) for a runnable example.
+
+### Get results by format
+
+`GetExtracted()` returns the results as a `map[Syntax]any`. There is a runnable example for each format:
+
+- OpenGraph: [`examples/getopengraph`](examples/getopengraph/main.go)
+- X Cards: [`examples/getxcards`](examples/getxcards/main.go)
+- JSON-LD: [`examples/getjsonld`](examples/getjsonld/main.go)
+- W3C Microdata: [`examples/getmicrodata`](examples/getmicrodata/main.go)
+- RDFa: [`examples/getrdfa`](examples/getrdfa/main.go)
+- Dublin Core: [`examples/getdublincore`](examples/getdublincore/main.go)
+- Microformats2: [`examples/getmicroformats`](examples/getmicroformats/main.go)
 
 ## Performance
 
@@ -250,4 +294,4 @@ go test -bench=. -benchmem ./...
 
 ## Examples
 
-Examples can be found in [/examples](https://github.com/aafeher/go-microdata-extract/tree/main/examples).
+Examples can be found in [/examples](https://github.com/aafeher/go-microdata-extract/tree/main/examples): programs to be run with `go run`, one in a directory.
