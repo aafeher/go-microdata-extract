@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The server of the tests moved to a test file, so `net/http/httptest` is no longer compiled into programs that use the package
+
 ## [0.13.0] - 2026-12-26
 
 ### Added
