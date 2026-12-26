@@ -219,6 +219,10 @@ func (e *Extractor) GetMaxBodySize() int64 {
 // url: The URL to extract metadata from.
 // urlContent: Optional pointer to a string containing HTML content. If nil, the content at the URL will be fetched.
 func (e *Extractor) Extract(ctx context.Context, url string, urlContent *string) (*Extractor, error) {
+	// A new list and a new map, not emptied ones: the caller may still hold those GetErrors and GetExtracted returned.
+	e.errs = nil
+	e.extracted = make(map[Syntax]any)
+
 	if e.cfg.httpClient == nil && e.cfg.fetchTimeout == 0 {
 		err := &ConfigError{Field: "fetchTimeout", Err: fmt.Errorf("must be greater than 0")}
 		e.errs = append(e.errs, err)
@@ -370,12 +374,13 @@ func (e *Extractor) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, &FetchError{URL: rawURL, Err: err}
 	}
 
-	if response.StatusCode != http.StatusOK {
-		return nil, &FetchError{URL: rawURL, Err: fmt.Errorf("received HTTP status %d", response.StatusCode)}
-	}
 	defer func(Body io.ReadCloser) {
 		_ = Body.Close()
 	}(response.Body)
+
+	if response.StatusCode != http.StatusOK {
+		return nil, &FetchError{URL: rawURL, Err: fmt.Errorf("received HTTP status %d", response.StatusCode)}
+	}
 
 	_, err = io.Copy(&body, io.LimitReader(response.Body, e.cfg.maxBodySize+1))
 	if err != nil {
@@ -401,12 +406,14 @@ func wrapParseErrors(syntax Syntax, errs []error) []error {
 	return wrapped
 }
 
-// GetExtracted returns the extracted metadata as a map by processor name from the Extractor instance.
+// GetExtracted returns the metadata extracted by the last Extract() call as a map by syntax. The map is empty if that
+// call returned an error. The results of earlier calls on the same Extractor are not kept.
 func (e *Extractor) GetExtracted() map[Syntax]any {
 	return e.extracted
 }
 
-// GetErrors returns the accumulated parse errors from the last Extract() call.
+// GetErrors returns the errors of the last Extract() call: its parse errors, or the configuration or fetch error it
+// returned. The errors of earlier calls on the same Extractor are not kept.
 func (e *Extractor) GetErrors() []error {
 	return e.errs
 }

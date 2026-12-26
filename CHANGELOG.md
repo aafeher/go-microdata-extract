@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README: Go Report Card badge, as the service has been retired
 
 ### Fixed
+- The body of an HTTP response with a status other than 200 was not closed, so its connection was neither reused nor released; many failed requests could leak connections
+- `GetErrors()` returned the errors of every `Extract()` call made on the same `Extractor`, not those of the last call as documented; each call now starts with an empty list
+- `GetExtracted()` and `GetExtractedJSON()` kept the results of earlier `Extract()` calls made on the same `Extractor`: after a call that failed they returned the data of the page before, and after a call with fewer syntaxes the old results of the ones left out; each call now starts with empty results
 - README: code samples used `[]Syntax` where a caller has to write `[]extract.Syntax`
 
 ### Security
