@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -2970,5 +2972,141 @@ func TestExtractor_fetch_BodySizeLimitNotExceeded(t *testing.T) {
 	}
 	if int64(len(body)) != limit {
 		t.Errorf("expected %d bytes, got %d", limit, len(body))
+	}
+}
+
+// closeTrackingBody is a response body that records whether it was closed.
+type closeTrackingBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *closeTrackingBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+// roundTripFunc is an http.RoundTripper made of a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+// TestExtractor_Extract_ClosesResponseBody checks that the body of a response is
+// closed whether or not the response is accepted: a body left open keeps its
+// connection from being reused or released.
+func TestExtractor_Extract_ClosesResponseBody(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		wantErr bool
+	}{
+		{name: "status 200", status: http.StatusOK, body: "ok"},
+		{name: "status 404", status: http.StatusNotFound, body: "no", wantErr: true},
+		{name: "status 500", status: http.StatusInternalServerError, body: "no", wantErr: true},
+		{name: "body over the limit", status: http.StatusOK, body: "more than ten bytes", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := &closeTrackingBody{Reader: strings.NewReader(tt.body)}
+			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: tt.status, Body: body, Request: r}, nil
+			})}
+
+			_, err := New().SetHTTPClient(client).SetMaxBodySize(10).Extract(context.Background(), "https://example.com", nil)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("Extract() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !body.closed {
+				t.Error("response body was not closed")
+			}
+		})
+	}
+}
+
+// TestExtractor_GetErrors_LastCallOnly checks that GetErrors returns the errors
+// of the last Extract call only, whichever way the calls before it failed.
+func TestExtractor_GetErrors_LastCallOnly(t *testing.T) {
+	invalid := `<script type="application/ld+json">{invalid</script>`
+	valid := `<script type="application/ld+json">{"@type":"Thing"}</script>`
+
+	e := New().SetSyntaxes([]Syntax{SyntaxJSONLD})
+	steps := []struct {
+		name    string
+		url     string
+		content *string
+		timeout uint8
+		want    int
+	}{
+		{name: "parse error", url: "https://example.com", content: &invalid, timeout: 3, want: 1},
+		{name: "parse error again", url: "https://example.com", content: &invalid, timeout: 3, want: 1},
+		{name: "fetch error", url: "ftp://example.com", timeout: 3, want: 1},
+		{name: "configuration error", url: "https://example.com", content: &valid, timeout: 0, want: 1},
+		{name: "no error", url: "https://example.com", content: &valid, timeout: 3, want: 0},
+	}
+
+	var first []error
+	for i, step := range steps {
+		_, _ = e.SetFetchTimeout(step.timeout).Extract(context.Background(), step.url, step.content)
+		if got := e.GetErrors(); len(got) != step.want {
+			t.Errorf("%s: GetErrors() = %v, want %d error(s)", step.name, got, step.want)
+		}
+		if i == 0 {
+			first = e.GetErrors()
+		}
+	}
+
+	// A list returned earlier is the caller's to keep.
+	var pe *ParseError
+	if len(first) != 1 || !errors.As(first[0], &pe) {
+		t.Errorf("errors of the first call changed to %v", first)
+	}
+}
+
+// TestExtractor_GetExtracted_LastCallOnly checks that GetExtracted returns the
+// results of the last Extract call only, so that the data of one page is not
+// taken for that of another.
+func TestExtractor_GetExtracted_LastCallOnly(t *testing.T) {
+	page := `<meta property="og:title" content="A"><script type="application/ld+json">{"name":"A"}</script>`
+	both := []Syntax{SyntaxOpenGraph, SyntaxJSONLD}
+
+	tests := []struct {
+		name     string
+		url      string
+		syntaxes []Syntax
+		timeout  uint8
+		content  *string
+		want     []Syntax
+	}{
+		{name: "fetch error", url: "ftp://example.com", syntaxes: both, timeout: 3},
+		{name: "configuration error", url: "https://example.com", syntaxes: both, timeout: 0, content: &page},
+		{name: "fewer syntaxes", url: "https://example.com", syntaxes: []Syntax{SyntaxJSONLD}, timeout: 3, content: &page, want: []Syntax{SyntaxJSONLD}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, err := New().SetSyntaxes(both).Extract(context.Background(), "https://example.com", &page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := e.GetExtracted()
+
+			_, _ = e.SetSyntaxes(tt.syntaxes).SetFetchTimeout(tt.timeout).Extract(context.Background(), tt.url, tt.content)
+			got := e.GetExtracted()
+			if len(got) != len(tt.want) {
+				t.Errorf("GetExtracted() = %v, want results for %v only", got, tt.want)
+			}
+			for _, syntax := range tt.want {
+				if got[syntax] == nil {
+					t.Errorf("GetExtracted() has no result for %s", syntax)
+				}
+			}
+
+			// Results returned earlier are the caller's to keep.
+			if len(first) != len(both) {
+				t.Errorf("results of the first call changed to %v", first)
+			}
+		})
 	}
 }
