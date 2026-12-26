@@ -436,7 +436,7 @@ func TestMfInnerText(t *testing.T) {
 }
 
 func TestParseMicroformatsFrom_ErrReader(t *testing.T) {
-	items, errs := parseMicroformatsFrom("", errReader{})
+	items, errs := parseMicroformatsFrom("", errReader{}, DefaultMaxResultSize)
 	if len(errs) == 0 {
 		t.Error("expected error from errReader")
 	}

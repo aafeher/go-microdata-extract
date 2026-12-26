@@ -2565,6 +2565,7 @@ func TestExtractor_GetExtractedJSON(t *testing.T) {
 			name: "extracted map initialized",
 			setup: func() *Extractor {
 				tmp := &Extractor{
+					cfg: config{maxResultSize: extract.DefaultMaxResultSize},
 					extracted: map[Syntax]any{
 						"key1": "value1",
 						"key2": "value2",
@@ -2757,6 +2758,16 @@ func TestExtractor_Extract_ConfigError_NonPositiveMaxBodySize(t *testing.T) {
 		}
 		if ce.Field != "maxBodySize" {
 			t.Errorf("size=%d: Field = %q; want maxBodySize", size, ce.Field)
+		}
+	}
+}
+
+func TestExtractor_Extract_ConfigError_NonPositiveMaxResultSize(t *testing.T) {
+	for _, size := range []int64{0, -1} {
+		_, err := New().SetMaxResultSize(size).Extract(context.Background(), "http://example.com", nil)
+		var ce *ConfigError
+		if !errors.As(err, &ce) || ce.Field != "maxResultSize" {
+			t.Errorf("size=%d: error = %v, want a ConfigError for maxResultSize", size, err)
 		}
 	}
 }

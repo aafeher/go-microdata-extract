@@ -17,6 +17,9 @@ const fuzzBaseURL = "https://example.com/dir/page.html"
 // fuzzMaxLen bounds the size of a fuzzed document, to keep the runs many rather than long.
 const fuzzMaxLen = 64 << 10
 
+// fuzzMaxResultSize is the limit on the results that can outgrow their document.
+const fuzzMaxResultSize = 1 << 20
+
 // addFixtureSeeds adds the fixtures in test/ that match pattern to the corpus, so
 // that the fuzzer has documents of the format to start from.
 func addFixtureSeeds(f *testing.F, pattern string) {
@@ -128,7 +131,9 @@ func FuzzParseW3CMicrodata(f *testing.F) {
 func FuzzParseRDFa(f *testing.F) {
 	addFixtureSeeds(f, "*rdfa*.html")
 	f.Fuzz(func(t *testing.T, content string) {
-		assertEncodable(t, fuzzParser(t, ParseRDFa, content))
+		assertEncodable(t, fuzzParser(t, func(URL, content string) ([]RDFaItem, []error) {
+			return ParseRDFaLimit(URL, content, fuzzMaxResultSize)
+		}, content))
 	})
 }
 
@@ -154,17 +159,15 @@ func FuzzParseDublinCore(f *testing.F) {
 func FuzzParseMicroformats(f *testing.F) {
 	addFixtureSeeds(f, "*microformats*.html")
 	f.Fuzz(func(t *testing.T, content string) {
-		items := fuzzParser(t, ParseMicroformats, content)
+		items := fuzzParser(t, func(URL, content string) ([]MicroformatItem, []error) {
+			return ParseMicroformatsLimit(URL, content, fuzzMaxResultSize)
+		}, content)
 		for _, item := range items {
 			if len(item.Type) == 0 {
 				t.Error("item without a type")
 			}
 		}
-		// An item that is the value of several properties is written once for each, so
-		// the size of the JSON grows exponentially with the depth of such items.
-		if strings.Count(content, "h-") <= 8 {
-			assertEncodable(t, items)
-		}
+		assertEncodable(t, items)
 	})
 }
 
