@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-26
+
 ### Changed
 - The server of the tests moved to a test file, so `net/http/httptest` is no longer compiled into programs that use the package
 
@@ -279,7 +281,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for providing raw HTML content directly (bypassing HTTP fetch)
 - Examples: simple extraction, OpenGraph-only, configuring specific syntaxes
 
-[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/aafeher/go-microdata-extract/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.0...v0.12.1
