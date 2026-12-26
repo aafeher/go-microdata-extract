@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-26
+
 ### Changed
 - Minimum Go version raised from 1.25.0 to 1.26.0, which `golang.org/x/net` v0.65.0 requires
 - CI: `go.yml` aligned with `go-sitemap-parser` — actions updated and pinned to commit SHAs, workflow permissions reduced to `contents: read`, Go matrix set to `1.26` and `stable`, `golangci-lint` pinned to v2.14.0 and `govulncheck` to v1.11.0; new steps check the formatting, build the examples and run each benchmark once
@@ -241,7 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for providing raw HTML content directly (bypassing HTTP fetch)
 - Examples: simple extraction, OpenGraph-only, configuring specific syntaxes
 
-[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.9.0...v0.10.0
