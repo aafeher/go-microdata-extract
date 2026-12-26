@@ -6,6 +6,7 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"time"
 )
 
 type XCards struct {
@@ -338,8 +339,11 @@ func fillMissingFieldsFromOpenGraph(target, source any) []error {
 				tField.Set(sField)
 			}
 		case reflect.Struct:
-			errs := fillMissingFieldsFromOpenGraph(tField.Addr().Interface(), sField.Addr().Interface())
-			errors = append(errors, errs...)
+			// The only structs held by value are times. A time is taken as a whole: its fields are
+			// unexported, so they cannot be set one by one.
+			if tTime, ok := tField.Interface().(time.Time); ok && tTime.IsZero() {
+				tField.Set(sField)
+			}
 		default:
 			continue
 		}

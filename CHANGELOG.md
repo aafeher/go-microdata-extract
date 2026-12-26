@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-26
+
+### Added
+- Fuzz tests for every parser (`go test -fuzz`), whose seeds are run by `go test`
+- Examples in the package documentation, which `go test` runs
+
+### Fixed
+- `ParseXCards()` takes a time X Cards lack from OpenGraph, as it does with the other fields; it left it unset
+- A time with an offset of 24 hours, such as `2024-01-01T00:00:00+24:00`, is taken for an invalid one; it had `GetExtractedJSON()` return nothing for the whole document
+
+### Security
+- A document could crash the program that parses it. The panic occurs in a goroutine of the package, so a caller of `Extract()` could not recover from it. Two cases are fixed:
+  - `music:song:disc`, `music:song:track` or `video:actor:role` without a `music:song` or `video:actor` before it
+  - a time that is not in UTC, such as `article:published_time`, when the values of OpenGraph are taken over to X Cards
+
 ## [0.12.1] - 2026-12-26
 
 ### Changed
@@ -243,7 +258,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for providing raw HTML content directly (bypassing HTTP fetch)
 - Examples: simple extraction, OpenGraph-only, configuring specific syntaxes
 
-[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.10.0...v0.11.0

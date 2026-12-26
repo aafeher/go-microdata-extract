@@ -295,3 +295,9 @@ go test -bench=. -benchmem ./...
 ## Examples
 
 Examples can be found in [/examples](https://github.com/aafeher/go-microdata-extract/tree/main/examples): programs to be run with `go run`, one in a directory.
+
+Shorter ones are part of the [package documentation](https://pkg.go.dev/github.com/aafeher/go-microdata-extract#pkg-examples). They are the `Example` functions of [example_test.go](example_test.go), which `go test` runs, and none of them needs a network:
+
+```bash
+go test -run '^Example' -v .
+```
