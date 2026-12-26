@@ -15,18 +15,18 @@ For currently supported formats, see [Statistics](#statistics)
 
 Usage statistics of structured data formats for websites
 
-(from https://w3techs.com/technologies/overview/structured_data, 2026-05-05)
+(from https://w3techs.com/technologies/overview/structured_data, 2026-12-26)
 
 
 | Format                                                                                 | Usage | Supported |
 | -------------------------------------------------------------------------------------- |------:| :-------: |
-| None                                                                                   | 21.2% |          |
-| [OpenGraph](https://ogp.me/)                                                           | 70.6% |    ✔    |
-| [X Cards](https://developer.x.com/en/docs/x-for-websites/cards/guides/getting-started) | 56.4% |    ✔    |
-| [JSON-LD](https://www.w3.org/TR/json-ld/)                                              | 53.5% |    ✔    |
-| [RDFa](https://www.w3.org/TR/rdfa-primer/)                                             | 38.9% |    ✔    |
-| [Microdata](https://html.spec.whatwg.org/multipage/microdata.html)                     | 22.5% |    ✔    |
-| [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dc-html/)          |  0.8% |    ✔    |
+| None                                                                                   | 18.9% |          |
+| [OpenGraph](https://ogp.me/)                                                           | 74.2% |    ✔    |
+| [X Cards](https://developer.x.com/en/docs/x-for-websites/cards/guides/getting-started) | 60.8% |    ✔    |
+| [JSON-LD](https://www.w3.org/TR/json-ld/)                                              | 58.8% |    ✔    |
+| [RDFa](https://www.w3.org/TR/rdfa-primer/)                                             | 34.8% |    ✔    |
+| [Microdata](https://html.spec.whatwg.org/multipage/microdata.html)                     | 20.0% |    ✔    |
+| [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dc-html/)          |  0.7% |    ✔    |
 | [Microformats](https://microformats.org/wiki/Main_Page)                                |  0.5% |    ✔    |
 
 ## Installation

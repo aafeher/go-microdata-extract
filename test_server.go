@@ -35,7 +35,7 @@ func testServer() *httptest.Server {
 		}
 
 		strRes := string(res)
-		strRes = strings.Replace(strRes, "HOST", r.Host, -1)
+		strRes = strings.ReplaceAll(strRes, "HOST", r.Host)
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintln(w, strRes)
 	}))

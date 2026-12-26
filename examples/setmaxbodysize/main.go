@@ -14,7 +14,7 @@ import (
 
 func main() {
 	// Serve a small HTML page to demonstrate the limit.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `<!DOCTYPE html><html><head>
 <meta property="og:title" content="Test Page">
 </head><body></body></html>`)
@@ -35,7 +35,7 @@ func main() {
 	// Example 2: body exceeds the limit — Extract returns a FetchError.
 	fmt.Println("=== Example 2: body exceeds limit ===")
 	largeContent := strings.Repeat("x", 200)
-	largeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	largeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, largeContent)
 	}))
 	defer largeSrv.Close()
