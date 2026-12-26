@@ -40,6 +40,8 @@ Only `http` and `https` URLs are requested, but the host is not checked. If the 
 ### Resource exhaustion
 
 - `SetMaxBodySize()` caps the size of the response body (default: 10 MB). The limit applies to the content after the transparent gzip decompression of Go's HTTP client. It does **not** apply to content passed in through `urlContent`; limit the size of that yourself.
+- `SetMaxResultSize()` limits the size of the result of each syntax (default: 50 MB). Without it a document of a few hundred bytes could have a result that takes up gigabytes. The size is about that of the compact JSON of the result. The memory it takes up, and the JSON of text with many characters that have to be escaped, can be several times as large. Lower the limit when you process untrusted documents.
+- The HTML parser, `golang.org/x/net/html`, can take up far more memory than the size of the document, as it repeats unclosed formatting elements in each paragraph. No limit of this package but the size of the document bounds it, so lower `SetMaxBodySize()` when you process untrusted documents, or do so in a process with a memory limit.
 - `SetFetchTimeout()` limits the time of the request (default: 3 seconds). It is ignored when a custom client is set, so give that client a `Timeout` of its own.
 - The context passed to `Extract()` cancels the HTTP request. It does not interrupt the parsing of a document that has been read.
 - Documents nested deeper than 512 elements are rejected by `golang.org/x/net/html`. The Microdata, RDFa, Dublin Core and Microformats extractors report this as a `*ParseError`.

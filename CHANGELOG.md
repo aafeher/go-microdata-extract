@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
+### Added
+- `SetMaxResultSize(size int64) *Extractor` and `GetMaxResultSize() int64` — limit the size of the result of each syntax; a syntax whose result is larger has no result, and a `ParseError` that wraps the new `ErrMaxResultSize`; default is 50 MB
+- `ParseMicroformatsLimit()` and `ParseRDFaLimit()` in the `extractors` package, with a limit on the size of the result; `ParseMicroformats()` and `ParseRDFa()` apply the default of 50 MB
+- `SECURITY.md`: the memory the HTML parser can take up
+- New example: `setmaxresultsize`
+
+### Changed
+- `GetExtractedJSON()` leaves out the indentation if the JSON would be larger than the limit on the result with it
+
+### Security
+- A small document could have a result that takes up the memory of the program. Three cases are limited now:
+  - Microformats items nested as the value of several properties, whose JSON grew exponentially with the depth: 400 bytes led to 26 MB
+  - Microformats elements with many `e-*` classes, or nested ones, each of which held a copy of the content
+  - RDFa names, each of which holds the `vocab` or the prefix it is resolved with: 65 KB led to 40 MB
+- The indentation of deeply nested JSON-LD could make the result of `GetExtractedJSON()` thousands of times as large as the document
+
 ## [0.12.2] - 2026-12-26
 
 ### Added
@@ -258,7 +276,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for providing raw HTML content directly (bypassing HTTP fetch)
 - Examples: simple extraction, OpenGraph-only, configuring specific syntaxes
 
-[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/aafeher/go-microdata-extract/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/aafeher/go-microdata-extract/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/aafeher/go-microdata-extract/compare/v0.11.0...v0.12.0

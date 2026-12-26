@@ -57,11 +57,12 @@ type (
 
 	// config represents configuration settings for an Extractor, including syntax options, user agent, and fetch timeout.
 	config struct {
-		syntaxes     []Syntax
-		userAgent    string
-		fetchTimeout uint8
-		httpClient   *http.Client
-		maxBodySize  int64
+		syntaxes      []Syntax
+		userAgent     string
+		fetchTimeout  uint8
+		httpClient    *http.Client
+		maxBodySize   int64
+		maxResultSize int64
 	}
 
 	processor struct {
@@ -116,15 +117,20 @@ func New() *Extractor {
 	return e
 }
 
+// ErrMaxResultSize is the error of a syntax whose result is over the limit set with SetMaxResultSize. It is wrapped in
+// the ParseError of the syntax, so it can be told with errors.Is.
+var ErrMaxResultSize = extractor.ErrMaxResultSize
+
 const defaultMaxBodySize int64 = 10 * 1024 * 1024 // 10 MB
 
 // setConfigDefaults initializes the Extractor with default configuration settings.
 func (e *Extractor) setConfigDefaults() {
 	e.cfg = config{
-		syntaxes:     defaultSyntaxes,
-		userAgent:    "go-microdata-extract (+https://github.com/aafeher/go-microdata-extract/blob/main/README.md)",
-		fetchTimeout: 3,
-		maxBodySize:  defaultMaxBodySize,
+		syntaxes:      defaultSyntaxes,
+		userAgent:     "go-microdata-extract (+https://github.com/aafeher/go-microdata-extract/blob/main/README.md)",
+		fetchTimeout:  3,
+		maxBodySize:   defaultMaxBodySize,
+		maxResultSize: extractor.DefaultMaxResultSize,
 	}
 }
 
@@ -187,6 +193,18 @@ func (e *Extractor) SetMaxBodySize(size int64) *Extractor {
 	return e
 }
 
+// SetMaxResultSize sets the maximum size in bytes of the result of each syntax: that of its names and values, and 40
+// bytes for each Microformats item. A small document can have a result many times its own size, as a Microformats item
+// that is the value of several properties counts once for each, and an RDFa name counts with its vocabulary.
+// A syntax whose result is larger has no result, and a ParseError that wraps ErrMaxResultSize; the other syntaxes are
+// not affected. GetExtractedJSON leaves out the indentation if the JSON would be larger than this with it.
+// Default is 50 MB. Returns the updated Extractor instance.
+func (e *Extractor) SetMaxResultSize(size int64) *Extractor {
+	e.cfg.maxResultSize = size
+
+	return e
+}
+
 // GetSyntaxes returns a copy of the currently configured syntax list.
 func (e *Extractor) GetSyntaxes() []Syntax {
 	cp := make([]Syntax, len(e.cfg.syntaxes))
@@ -214,6 +232,11 @@ func (e *Extractor) GetMaxBodySize() int64 {
 	return e.cfg.maxBodySize
 }
 
+// GetMaxResultSize returns the maximum size of the result of each syntax in bytes.
+func (e *Extractor) GetMaxResultSize() int64 {
+	return e.cfg.maxResultSize
+}
+
 // Extract retrieves metadata from the specified URL or provided content and processes it using various parsers.
 // ctx: A context for cancellation and timeout control of the HTTP fetch.
 // url: The URL to extract metadata from.
@@ -230,6 +253,12 @@ func (e *Extractor) Extract(ctx context.Context, url string, urlContent *string)
 	}
 	if e.cfg.maxBodySize <= 0 {
 		err := &ConfigError{Field: "maxBodySize", Err: fmt.Errorf("must be greater than 0")}
+		e.errs = append(e.errs, err)
+		return e, err
+	}
+
+	if e.cfg.maxResultSize <= 0 {
+		err := &ConfigError{Field: "maxResultSize", Err: fmt.Errorf("must be greater than 0")}
 		e.errs = append(e.errs, err)
 		return e, err
 	}
@@ -291,7 +320,7 @@ func (e *Extractor) Extract(ctx context.Context, url string, urlContent *string)
 		processors = append(processors, processor{
 			Name: SyntaxRDFa,
 			Func: func() (any, []error) {
-				return extractor.ParseRDFa(e.url, e.content)
+				return extractor.ParseRDFaLimit(e.url, e.content, e.cfg.maxResultSize)
 			},
 		})
 	}
@@ -311,7 +340,7 @@ func (e *Extractor) Extract(ctx context.Context, url string, urlContent *string)
 		processors = append(processors, processor{
 			Name: SyntaxMicroformats,
 			Func: func() (any, []error) {
-				return extractor.ParseMicroformats(e.url, e.content)
+				return extractor.ParseMicroformatsLimit(e.url, e.content, e.cfg.maxResultSize)
 			},
 		})
 	}
@@ -321,6 +350,11 @@ func (e *Extractor) Extract(ctx context.Context, url string, urlContent *string)
 		go func(proc processor) {
 			defer wg.Done()
 			extracted, errorsExtracted := proc.Func()
+			// The parsers of RDFa and Microformats keep to the limit themselves, as their results can outgrow the document.
+			// The result of the others is in proportion to it, so it can be measured when it is there.
+			if proc.Name != SyntaxRDFa && proc.Name != SyntaxMicroformats && !fitsSize(extracted, e.cfg.maxResultSize) {
+				extracted, errorsExtracted = nil, append(errorsExtracted, ErrMaxResultSize)
+			}
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -418,12 +452,14 @@ func (e *Extractor) GetErrors() []error {
 	return e.errs
 }
 
-// GetExtractedJSON returns the extracted metadata as a JSON-formatted byte array with indentation.
+// GetExtractedJSON returns the extracted metadata as a JSON-formatted byte array with indentation. The indentation is
+// left out if the JSON would be larger than the limit set with SetMaxResultSize with it.
 func (e *Extractor) GetExtractedJSON() json.RawMessage {
-	extractedJSON, errJSON := json.MarshalIndent(e.extracted, "", "  ")
+	extractedJSON, errJSON := json.Marshal(e.extracted)
 	if errJSON != nil {
 		e.errs = append(e.errs, errJSON)
+		return nil
 	}
 
-	return extractedJSON
+	return indentJSON(extractedJSON, e.cfg.maxResultSize)
 }

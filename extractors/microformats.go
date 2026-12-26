@@ -13,49 +13,63 @@ type MicroformatItem struct {
 	Children   []*MicroformatItem `json:"children,omitempty"`
 }
 
+// microformatItemSize is what an item counts besides its names and values: about the size of the JSON around them. An
+// item can be repeated so many times that this makes up most of the result.
+const microformatItemSize = 40
+
 // ParseMicroformats extracts Microformats2 items from htmlContent, resolving relative u-* URL values against URL.
+// A document whose result is larger than DefaultMaxResultSize has no result and the error ErrMaxResultSize.
 func ParseMicroformats(URL string, htmlContent string) ([]MicroformatItem, []error) {
-	return parseMicroformats(URL, htmlContent)
+	return ParseMicroformatsLimit(URL, htmlContent, DefaultMaxResultSize)
 }
 
-func parseMicroformats(baseURL, htmlContent string) ([]MicroformatItem, []error) {
-	return parseMicroformatsFrom(baseURL, strings.NewReader(htmlContent))
+// ParseMicroformatsLimit is ParseMicroformats with a limit of maxSize bytes on the size of the result. The size is that
+// of the names and the values, and 40 bytes for each item. An item that is the value of several properties counts once for each, as it is written
+// once for each when the result is encoded.
+func ParseMicroformatsLimit(URL string, htmlContent string, maxSize int64) ([]MicroformatItem, []error) {
+	return parseMicroformatsFrom(URL, strings.NewReader(htmlContent), maxSize)
 }
 
-func parseMicroformatsFrom(baseURL string, r io.Reader) ([]MicroformatItem, []error) {
+func parseMicroformatsFrom(baseURL string, r io.Reader, maxSize int64) ([]MicroformatItem, []error) {
 	doc, err := html.Parse(r)
 	if err != nil {
 		return nil, []error{err}
 	}
 	var items []MicroformatItem
-	walkMicroformats(doc, baseURL, &items)
+	size := &budget{max: maxSize}
+	walkMicroformats(doc, baseURL, &items, size)
+	if size.exceeded {
+		return nil, []error{ErrMaxResultSize}
+	}
 	return items, nil
 }
 
-func walkMicroformats(n *html.Node, baseURL string, items *[]MicroformatItem) {
+func walkMicroformats(n *html.Node, baseURL string, items *[]MicroformatItem, size *budget) {
 	if n.Type == html.ElementNode {
 		if hClasses := mfRootClasses(n); len(hClasses) > 0 {
-			item := buildMicroformatItem(n, hClasses, baseURL)
+			item := buildMicroformatItem(n, hClasses, baseURL, size)
 			*items = append(*items, *item)
 			return
 		}
 	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		walkMicroformats(c, baseURL, items)
+	for c := n.FirstChild; c != nil && !size.exceeded; c = c.NextSibling {
+		walkMicroformats(c, baseURL, items, size)
 	}
 }
 
-func buildMicroformatItem(n *html.Node, hClasses []string, baseURL string) *MicroformatItem {
+func buildMicroformatItem(n *html.Node, hClasses []string, baseURL string, size *budget) *MicroformatItem {
 	item := &MicroformatItem{
 		Type:       hClasses,
 		Properties: make(map[string]any),
 	}
-	collectMicroformatProperties(n, item, baseURL)
+	if size.add(microformatItemSize) && size.addStrings(hClasses...) {
+		collectMicroformatProperties(n, item, baseURL, size)
+	}
 	return item
 }
 
-func collectMicroformatProperties(n *html.Node, item *MicroformatItem, baseURL string) {
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
+func collectMicroformatProperties(n *html.Node, item *MicroformatItem, baseURL string, size *budget) {
+	for c := n.FirstChild; c != nil && !size.exceeded; c = c.NextSibling {
 		if c.Type != html.ElementNode {
 			continue
 		}
@@ -72,38 +86,49 @@ func collectMicroformatProperties(n *html.Node, item *MicroformatItem, baseURL s
 		switch {
 		case isRoot && isProp:
 			// nested item acting as a property value
-			nested := buildMicroformatItem(c, hClasses, baseURL)
-			for _, prop := range pClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], nested)
-			}
-			for _, prop := range uClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], nested)
-			}
-			for _, prop := range dtClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], nested)
-			}
-			for _, prop := range eClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], nested)
+			before := size.used
+			nested := buildMicroformatItem(c, hClasses, baseURL, size)
+			nestedSize := size.used - before
+			// The size of the item was counted once while it was built, which is not for a property yet.
+			size.used = before
+			for _, props := range [][]string{pClasses, uClasses, dtClasses, eClasses} {
+				addMicroformatValue(item, props, nested, nestedSize, size)
 			}
 		case isRoot:
 			// child root item → Children
-			nested := buildMicroformatItem(c, hClasses, baseURL)
+			nested := buildMicroformatItem(c, hClasses, baseURL, size)
 			item.Children = append(item.Children, nested)
 		default:
-			for _, prop := range pClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], mfTextValue(c))
+			// A value is the same for all the properties of its kind, so it is made once.
+			if len(pClasses) > 0 {
+				value := mfTextValue(c)
+				addMicroformatValue(item, pClasses, value, int64(len(value)), size)
 			}
-			for _, prop := range uClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], mfURLValue(c, baseURL))
+			if len(uClasses) > 0 {
+				value := mfURLValue(c, baseURL)
+				addMicroformatValue(item, uClasses, value, int64(len(value)), size)
 			}
-			for _, prop := range dtClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], mfDatetimeValue(c))
+			if len(dtClasses) > 0 {
+				value := mfDatetimeValue(c)
+				addMicroformatValue(item, dtClasses, value, int64(len(value)), size)
 			}
-			for _, prop := range eClasses {
-				item.Properties[prop] = appendValue(item.Properties[prop], mfEmbeddedValue(c))
+			if len(eClasses) > 0 {
+				value := mfEmbeddedValue(c)
+				addMicroformatValue(item, eClasses, value, int64(len(value)), size)
 			}
-			collectMicroformatProperties(c, item, baseURL)
+			collectMicroformatProperties(c, item, baseURL, size)
 		}
+	}
+}
+
+// addMicroformatValue adds value, which is of valueSize bytes, to each of the properties props of item, as long as the
+// result is within the limit.
+func addMicroformatValue(item *MicroformatItem, props []string, value any, valueSize int64, size *budget) {
+	for _, prop := range props {
+		if !size.addStrings(prop) || !size.add(valueSize) {
+			return
+		}
+		item.Properties[prop] = appendValue(item.Properties[prop], value)
 	}
 }
 

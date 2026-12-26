@@ -303,7 +303,7 @@ func TestParseRDFaPrefixes(t *testing.T) {
 }
 
 func TestParseRDFaFrom_ErrReader(t *testing.T) {
-	items, errs := parseRDFaFrom("", errReader{})
+	items, errs := parseRDFaFrom("", errReader{}, DefaultMaxResultSize)
 	if len(errs) == 0 {
 		t.Error("expected error from errReader")
 	}

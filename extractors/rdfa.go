@@ -16,15 +16,18 @@ type RDFaItem struct {
 }
 
 // ParseRDFa extracts RDFa structured data from HTML content.
+// A document whose result is larger than DefaultMaxResultSize has no result and the error ErrMaxResultSize.
 func ParseRDFa(URL string, htmlContent string) ([]RDFaItem, []error) {
-	return parseRDFa(URL, htmlContent)
+	return ParseRDFaLimit(URL, htmlContent, DefaultMaxResultSize)
 }
 
-func parseRDFa(baseURL, htmlContent string) ([]RDFaItem, []error) {
-	return parseRDFaFrom(baseURL, strings.NewReader(htmlContent))
+// ParseRDFaLimit is ParseRDFa with a limit of maxSize bytes on the size of the result. The size is that of the names,
+// with the vocabulary or the prefix they are resolved with, and the values.
+func ParseRDFaLimit(URL string, htmlContent string, maxSize int64) ([]RDFaItem, []error) {
+	return parseRDFaFrom(URL, strings.NewReader(htmlContent), maxSize)
 }
 
-func parseRDFaFrom(baseURL string, r io.Reader) ([]RDFaItem, []error) {
+func parseRDFaFrom(baseURL string, r io.Reader, maxSize int64) ([]RDFaItem, []error) {
 	doc, err := html.Parse(r)
 	if err != nil {
 		return nil, []error{err}
@@ -32,11 +35,15 @@ func parseRDFaFrom(baseURL string, r io.Reader) ([]RDFaItem, []error) {
 	prefixes := collectRDFaPrefixes(doc)
 
 	var items []RDFaItem
-	walkRDFa(doc, "", prefixes, baseURL, &items)
+	size := &budget{max: maxSize}
+	walkRDFa(doc, "", prefixes, baseURL, &items, size)
+	if size.exceeded {
+		return nil, []error{ErrMaxResultSize}
+	}
 	return items, nil
 }
 
-func walkRDFa(n *html.Node, vocab string, prefixes map[string]string, baseURL string, items *[]RDFaItem) {
+func walkRDFa(n *html.Node, vocab string, prefixes map[string]string, baseURL string, items *[]RDFaItem, size *budget) {
 	if n.Type == html.ElementNode {
 		if v := getAttrVal(n, "vocab"); v != "" {
 			vocab = v
@@ -45,18 +52,18 @@ func walkRDFa(n *html.Node, vocab string, prefixes map[string]string, baseURL st
 		prop := getAttrVal(n, "property")
 		if typeof != "" && prop == "" {
 			var extraItems []RDFaItem
-			item := buildRDFaItem(n, typeof, vocab, prefixes, baseURL, &extraItems)
+			item := buildRDFaItem(n, typeof, vocab, prefixes, baseURL, &extraItems, size)
 			*items = append(*items, item)
 			*items = append(*items, extraItems...)
 			return
 		}
 	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		walkRDFa(c, vocab, prefixes, baseURL, items)
+	for c := n.FirstChild; c != nil && !size.exceeded; c = c.NextSibling {
+		walkRDFa(c, vocab, prefixes, baseURL, items, size)
 	}
 }
 
-func buildRDFaItem(n *html.Node, typeof, vocab string, prefixes map[string]string, baseURL string, extraItems *[]RDFaItem) RDFaItem {
+func buildRDFaItem(n *html.Node, typeof, vocab string, prefixes map[string]string, baseURL string, extraItems *[]RDFaItem, size *budget) RDFaItem {
 	item := RDFaItem{
 		Properties: make(map[string]any),
 	}
@@ -64,20 +71,23 @@ func buildRDFaItem(n *html.Node, typeof, vocab string, prefixes map[string]strin
 		item.Vocab = vocab
 	}
 	item.Type = resolveRDFaTerm(typeof, vocab, prefixes)
+	size.addStrings(item.Vocab, item.Type)
 	if resource := getAttrVal(n, "resource"); resource != "" {
 		resolved := resolveURL(baseURL, resource)
 		item.Resource = &resolved
+		size.addStrings(resolved)
 	}
 	if about := getAttrVal(n, "about"); about != "" {
 		resolved := resolveURL(baseURL, about)
 		item.About = &resolved
+		size.addStrings(resolved)
 	}
-	collectRDFaProperties(n, &item, vocab, prefixes, baseURL, extraItems)
+	collectRDFaProperties(n, &item, vocab, prefixes, baseURL, extraItems, size)
 	return item
 }
 
-func collectRDFaProperties(n *html.Node, item *RDFaItem, vocab string, prefixes map[string]string, baseURL string, extraItems *[]RDFaItem) {
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
+func collectRDFaProperties(n *html.Node, item *RDFaItem, vocab string, prefixes map[string]string, baseURL string, extraItems *[]RDFaItem, size *budget) {
+	for c := n.FirstChild; c != nil && !size.exceeded; c = c.NextSibling {
 		if c.Type != html.ElementNode {
 			continue
 		}
@@ -88,19 +98,21 @@ func collectRDFaProperties(n *html.Node, item *RDFaItem, vocab string, prefixes 
 		typeof := getAttrVal(c, "typeof")
 		switch {
 		case prop != "" && typeof != "":
-			subItem := buildRDFaItem(c, typeof, vocab, prefixes, baseURL, extraItems)
+			subItem := buildRDFaItem(c, typeof, vocab, prefixes, baseURL, extraItems, size)
 			propKey := resolveRDFaTerm(prop, vocab, prefixes)
+			size.addStrings(propKey)
 			item.Properties[propKey] = appendValue(item.Properties[propKey], &subItem)
 		case prop != "":
 			propKey := resolveRDFaTerm(prop, vocab, prefixes)
 			val := getRDFaPropertyValue(c, baseURL)
+			size.addStrings(propKey, val)
 			item.Properties[propKey] = appendValue(item.Properties[propKey], val)
-			collectRDFaProperties(c, item, vocab, prefixes, baseURL, extraItems)
+			collectRDFaProperties(c, item, vocab, prefixes, baseURL, extraItems, size)
 		case typeof != "":
-			sibling := buildRDFaItem(c, typeof, vocab, prefixes, baseURL, extraItems)
+			sibling := buildRDFaItem(c, typeof, vocab, prefixes, baseURL, extraItems, size)
 			*extraItems = append(*extraItems, sibling)
 		default:
-			collectRDFaProperties(c, item, vocab, prefixes, baseURL, extraItems)
+			collectRDFaProperties(c, item, vocab, prefixes, baseURL, extraItems, size)
 		}
 	}
 }

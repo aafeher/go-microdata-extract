@@ -15,7 +15,7 @@ A Go package for extracting structured data from HTML.
 - Fetches the page itself, or works on HTML content you provide
 - Concurrent extraction, one goroutine per enabled syntax
 - Configurable syntaxes, user agent, fetch timeout and HTTP client
-- Configurable HTTP response size limit
+- Configurable limits on the size of the HTTP response and of the results
 - Cancellation and deadlines for the fetch through `context.Context`
 - Resolves relative URLs against the URL of the page
 - Typed errors: `*ConfigError`, `*FetchError`, `*ParseError` — inspectable via `errors.As`
@@ -74,6 +74,7 @@ e := extract.New()
 - fetchTimeout: `3` seconds
 - httpClient: `nil` (a default `http.Client` is created from `fetchTimeout` on each request)
 - maxBodySize: `10485760` (10 MB — HTTP response bodies larger than this are rejected with a `FetchError`)
+- maxResultSize: `52428800` (50 MB — a syntax whose result is larger than this has no result and a `ParseError`)
 
 ### Overwrite defaults
 
@@ -154,6 +155,27 @@ e := extract.New().SetMaxBodySize(5 * 1024 * 1024)
 
 See [`examples/setmaxbodysize`](examples/setmaxbodysize/main.go) for a runnable example.
 
+#### Maximum result size
+
+A small document can have a result many times its own size: a Microformats item that is the value of several properties is written once for each, and the names of RDFa are written with their vocabulary. To set the maximum size of the result of each syntax in bytes, use `SetMaxResultSize()`. The size is that of the names and the values, and 40 bytes for each Microformats item. The default is 50 MB.
+
+A syntax whose result is larger has no result, and an error that wraps `ErrMaxResultSize`. The other syntaxes are not affected.
+
+```go
+e, err := extract.New().SetMaxResultSize(5 * 1024 * 1024).Extract(ctx, "https://example.com", nil)
+if err == nil {
+    for _, parseErr := range e.GetErrors() {
+        if errors.Is(parseErr, extract.ErrMaxResultSize) {
+            fmt.Println("result too large:", parseErr)
+        }
+    }
+}
+```
+
+`GetExtractedJSON()` leaves out the indentation if the JSON would be larger than the limit with it.
+
+See [`examples/setmaxresultsize`](examples/setmaxresultsize/main.go) for a runnable example.
+
 #### Reading configuration
 
 Use the corresponding `Get*()` methods to inspect the active configuration:
@@ -164,6 +186,7 @@ e := extract.New().SetUserAgent("MyBot").SetFetchTimeout(10)
 fmt.Println(e.GetUserAgent())    // "MyBot"
 fmt.Println(e.GetFetchTimeout()) // 10
 fmt.Println(e.GetMaxBodySize())  // 10485760 (default 10 MB)
+fmt.Println(e.GetMaxResultSize()) // 52428800 (default 50 MB)
 fmt.Println(e.GetSyntaxes())     // [opengraph xcards json-ld microdata rdfa dublincore microformats]
 fmt.Println(e.GetHTTPClient())   // <nil>
 ```
@@ -204,7 +227,7 @@ See [`examples/simple`](examples/simple/main.go) and [`examples/rawcontent`](exa
 
 ### Error handling
 
-`Extract()` returns a `*ConfigError` when the Extractor is misconfigured (e.g. `fetchTimeout` is 0 without a custom HTTP client, or `maxBodySize` is ≤ 0). This check happens before any network call:
+`Extract()` returns a `*ConfigError` when the Extractor is misconfigured (e.g. `fetchTimeout` is 0 without a custom HTTP client, or `maxBodySize` or `maxResultSize` is ≤ 0). This check happens before any network call:
 
 ```go
 _, err := extract.New().SetFetchTimeout(0).Extract(ctx, "https://example.com", nil)

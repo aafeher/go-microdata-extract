@@ -201,3 +201,23 @@ func ExampleFetchError() {
 	// file:///etc/hosts
 	// unsupported URL scheme: only http and https are allowed
 }
+
+// A small document can have a large result: each item is the value of two properties of
+// the one around it here, so the result doubles with each level.
+func ExampleExtractor_SetMaxResultSize() {
+	content := strings.Repeat(`<div class="h-item p-first p-second">`, 30)
+
+	e, err := extract.New().
+		SetSyntaxes([]extract.Syntax{extract.SyntaxMicroformats}).
+		SetMaxResultSize(1024*1024).
+		Extract(context.Background(), "https://example.com/", &content)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, err := range e.GetErrors() {
+		fmt.Println(err, errors.Is(err, extract.ErrMaxResultSize))
+	}
+	// Output:
+	// parse "microformats": result exceeds the size limit true
+}
